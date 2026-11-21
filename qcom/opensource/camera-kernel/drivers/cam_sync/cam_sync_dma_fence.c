@@ -237,7 +237,7 @@ static void __cam_dma_fence_dump_monitor_array(int dma_row_idx)
 	obj_info.name = row->name;
 	obj_info.obj_id = row->fd;
 	obj_info.state = row->state;
-	obj_info.ref_cnt = kref_read(&fence->refcount);
+	obj_info.ref_cnt = fence ? kref_read(&fence->refcount) : 0;
 	obj_info.monitor_data = CAM_GENERIC_MONITOR_GET_DATA(
 		g_cam_dma_fence_dev->monitor_data, dma_row_idx);
 	obj_info.fence_type = CAM_GENERIC_FENCE_TYPE_DMA_FENCE;
@@ -255,6 +255,8 @@ int cam_dma_fence_get_put_ref(
 	struct dma_fence *dma_fence;
 	struct cam_dma_fence_row *row;
 	int rc = 0;
+	uint64_t seqno;
+	uint32_t refcnt;
 
 	if ((dma_fence_row_idx < 0) ||
 		(dma_fence_row_idx >= CAM_DMA_FENCE_MAX_FENCES)) {
@@ -276,16 +278,20 @@ int cam_dma_fence_get_put_ref(
 
 	dma_fence = row->fence;
 
-	if (get_or_put)
+	seqno = dma_fence->seqno;
+	refcnt = kref_read(&dma_fence->refcount);
+	if (get_or_put) {
 		dma_fence_get(dma_fence);
-	else
-		dma_fence_put(dma_fence);
+	} else if (kref_put(&dma_fence->refcount, dma_fence_release)) {
+		/* Keep the slot reserved until release or close reclaims it. */
+		row->fence = NULL;
+		row->state = CAM_DMA_FENCE_STATE_INVALID;
+	}
 
 	spin_unlock_bh(&g_cam_dma_fence_dev->row_spinlocks[dma_fence_row_idx]);
 
-	CAM_DBG(CAM_DMA_FENCE, "Refcnt: %u after %s for dma fence with seqno: %llu",
-		kref_read(&dma_fence->refcount), (get_or_put ? "getref" : "putref"),
-		dma_fence->seqno);
+	CAM_DBG(CAM_DMA_FENCE, "Refcnt: %u before %s for dma fence with seqno: %llu",
+		refcnt, (get_or_put ? "getref" : "putref"), seqno);
 
 	return rc;
 
@@ -343,7 +349,9 @@ struct dma_fence *cam_dma_fence_get_fence_from_fd(
 	spin_lock_bh(&g_cam_dma_fence_dev->row_spinlocks[*dma_fence_row_idx]);
 	row = &g_cam_dma_fence_dev->rows[*dma_fence_row_idx];
 
-	if (row->state == CAM_DMA_FENCE_STATE_INVALID) {
+	if ((row->state == CAM_DMA_FENCE_STATE_INVALID) ||
+		(row->fd != fd) ||
+		(row->fence != dma_fence)) {
 		CAM_ERR(CAM_DMA_FENCE,
 			"dma fence at idx: %d is in invalid state: %d",
 			dma_fence_row_idx, row->state);
@@ -678,6 +686,13 @@ static int __cam_dma_fence_release(int32_t dma_row_idx)
 	dma_fence = row->fence;
 
 	if (row->state == CAM_DMA_FENCE_STATE_INVALID) {
+		if (test_bit(dma_row_idx, g_cam_dma_fence_dev->bitmap)) {
+			memset(row, 0, sizeof(struct cam_dma_fence_row));
+			clear_bit(dma_row_idx, g_cam_dma_fence_dev->bitmap);
+			spin_unlock_bh(&g_cam_dma_fence_dev->row_spinlocks[dma_row_idx]);
+			return 0;
+		}
+
 		CAM_ERR(CAM_DMA_FENCE, "Invalid row index: %u, state: %u",
 			dma_row_idx, row->state);
 		rc = -EINVAL;
@@ -809,6 +824,9 @@ void cam_dma_fence_close(void)
 				__cam_dma_fence_signal_fence(row->fence, -EADV);
 			}
 			dma_fence_put(row->fence);
+			memset(row, 0, sizeof(struct cam_dma_fence_row));
+			clear_bit(i, g_cam_dma_fence_dev->bitmap);
+		} else if (test_bit(i, g_cam_dma_fence_dev->bitmap)) {
 			memset(row, 0, sizeof(struct cam_dma_fence_row));
 			clear_bit(i, g_cam_dma_fence_dev->bitmap);
 		}
