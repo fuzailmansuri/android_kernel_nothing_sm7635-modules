@@ -1349,7 +1349,7 @@ static int fts_irq_read_report(struct fts_ts_data *ts_data)
 static irqreturn_t fts_irq_handler(int irq, void *data)
 {
     struct fts_ts_data *ts_data = fts_data;
-#if 0
+#if IS_ENABLED(CONFIG_PM) && FTS_PATCH_COMERR_PM
     int ret = 0;
 
     if ((ts_data->suspended) && (ts_data->pm_suspend)) {
