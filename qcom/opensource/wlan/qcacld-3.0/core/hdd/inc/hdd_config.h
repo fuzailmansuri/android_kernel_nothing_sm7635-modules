@@ -414,7 +414,7 @@ enum hdd_dot11_mode {
  * wlanConsoleLogLevelsBitmap - Bitmap to enable/disable console log levels
  * @Min: 0x00000000
  * @Max: 0x000003ff
- * @Default: 0x0000001e
+ * @Default: 0x0000000e
  *
  * This INI is used to enable/disable console logs for specific log level.
  *
@@ -436,7 +436,7 @@ enum hdd_dot11_mode {
 				"wlanConsoleLogLevelsBitmap", \
 				0x00000000, \
 				0x000003ff, \
-				0x0000001e, \
+				0x0000000e, \
 				CFG_VALUE_OR_DEFAULT, \
 				"Wlan logging to console")
 

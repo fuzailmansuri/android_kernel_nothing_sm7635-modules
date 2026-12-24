@@ -4138,7 +4138,7 @@ static int tfa98xx_mute(struct snd_soc_dai *dai, int mute, int stream)
 	struct snd_soc_codec *codec = dai->codec;
 	struct tfa98xx *tfa98xx = snd_soc_codec_get_drvdata(codec);
 #endif
-	pr_info("%s[0x%x]: state: %d, stream : %d\n", __func__, tfa98xx->i2c->addr, mute, stream);
+	pr_debug("%s[0x%x]: state: %d, stream : %d\n", __func__, tfa98xx->i2c->addr, mute, stream);
 
 	if (no_start) {
 		pr_debug("no_start parameter set no tfa_dev_start or tfa_dev_stop, returning\n");
