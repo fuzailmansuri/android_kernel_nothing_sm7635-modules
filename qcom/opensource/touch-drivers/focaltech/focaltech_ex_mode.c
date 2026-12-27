@@ -358,6 +358,11 @@ int fts_ex_mode_recovery(struct fts_ts_data *ts_data)
         fts_ex_mode_switch(MODE_EDGEPALM, ts_data->edgepalm_value);
     }
 
+    if (ts_data->game_mode) {
+        if (fts_write_reg(FTS_REG_GAME_MODE_EN, ENABLE) < 0)
+            FTS_ERROR("restoring game mode fail");
+    }
+
     return 0;
 }
 
